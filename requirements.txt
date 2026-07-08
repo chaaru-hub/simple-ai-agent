@@ -1,0 +1,11 @@
+# Python dependencies for the Simple AI Agent backend.
+# 
+# The HTTP API server (app/api.py) uses only the Python standard library
+# (http.server, json, sys) so no pip packages are strictly required.
+#
+# To run:   python -m app.api
+# Or:       npm run dev   (launches both Vite + Python via concurrently)
+
+# If you later switch to FastAPI / uvicorn, uncomment these:
+# fastapi>=0.115.0
+# uvicorn>=0.34.0

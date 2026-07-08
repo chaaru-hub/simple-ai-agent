@@ -1,6 +1,7 @@
 """
-app — A Simple General-Purpose AI Agent.
+app — A Simple AI Agent powered by Hugging Face Inference API.
 
-A modular, rule-based AI assistant that handles general knowledge
-questions, mathematics, code tasks, summarisation, and more.
+Uses an LLM model (HuggingFaceH4/zephyr-7b-beta) for intelligent
+responses to general knowledge, maths, code, and explanation queries.
+Falls back to a local response if the API is unavailable.
 """

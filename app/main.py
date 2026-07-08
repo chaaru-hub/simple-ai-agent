@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sys
 
-from app.classifier import handle
+from app.classifier import handle_legacy as handle
 from app.prompts import HELP_TEXT, WELCOME_MESSAGE, empty_input_message
 from app.reader import is_exit_command, parse_input
 from app.writer import ConversationHistory, print_response, print_separator
