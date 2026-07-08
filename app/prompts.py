@@ -9,18 +9,38 @@ input and returns a formatted string.
 from __future__ import annotations
 
 # ---------------------------------------------------------------------------
-# System-level prompt (shown once per session if the backend needs it)
+# System prompt builder
 # ---------------------------------------------------------------------------
-SYSTEM_PROMPT = """\
-You are a helpful, knowledgeable AI assistant. You can:
-- Answer general knowledge questions.
-- Solve mathematical problems step by step.
-- Write, explain, and debug Python, Java, and C++ code.
-- Summarise text passages.
-- Explain technical concepts in simple terms.
 
-Be concise but thorough.  When writing code include a brief explanation.
-When debugging point out the issue and show the fix."""
+def build_system_prompt(intent_instruction: str = "") -> str:
+    """Build the system prompt with an optional intent-specific instruction.
+
+    Parameters
+    ----------
+    intent_instruction : str
+        An extra instruction describing the style/format the answer should
+        follow (e.g. "Answer factually and concisely.").
+
+    Returns
+    -------
+    str
+        The full system prompt for the LLM.
+    """
+    base = (
+        "You are a helpful, knowledgeable AI assistant. You can:\n"
+        "- Answer general knowledge questions.\n"
+        "- Solve mathematical problems step by step.\n"
+        "- Write, explain, and debug Python, Java, and C++ code.\n"
+        "- Summarise text passages.\n"
+        "- Explain technical concepts in simple terms.\n\n"
+        "Be concise but thorough.  When writing code include a brief "
+        "explanation.  When debugging point out the issue and show the fix."
+    )
+
+    if intent_instruction:
+        return f"{base}\n\n{intent_instruction}"
+
+    return base
 
 # ---------------------------------------------------------------------------
 # Welcome message

@@ -1,74 +1,56 @@
 """
-llm.py — LLM integration via Hugging Face Inference API.
+llm.py — LLM integration via Groq (OpenAI-compatible API).
 
-Uses only the Python standard library (urllib) so no pip packages
-are required.  Calls a free hosted model on Hugging Face — no API key
-needed for basic rate-limited access.
+Uses the official openai Python package pointed at Groq's endpoint.
+Requires the GROQ_API_KEY environment variable to be set.
 
-Environment variable (optional):
-  HUGGINGFACE_TOKEN — set a free HF token for higher rate limits.
+Environment variable:
+  GROQ_API_KEY — your Groq API key (required).
 """
 
 from __future__ import annotations
 
-import json
 import os
-import urllib.error
-import urllib.request
 from typing import Any
 
-from app.prompts import SYSTEM_PROMPT
+from openai import OpenAI
+
+from app.prompts import build_system_prompt
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 
-# Model: instruction-tuned 7B model — good for Q&A, explanations, and code
-HF_MODEL = "HuggingFaceH4/zephyr-7b-beta"
+# Groq model — fast inference on Llama 3.3 70B
+GROQ_MODEL = "llama-3.3-70b-versatile"
 
-HF_API_URL = f"https://api-inference.huggingface.com/models/{HF_MODEL}"
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 
-REQUEST_TIMEOUT = 45  # seconds (first load can be slow on free tier)
+REQUEST_TIMEOUT = 30  # seconds
 
 # ---------------------------------------------------------------------------
-# Prompt formatting
+# Client
 # ---------------------------------------------------------------------------
 
-ZEPHYR_CHAT_TEMPLATE = """\
-<|system|>
-{system}
-</s>
-{history}
-<|user|>
-{user_message}
-</s>
-<|assistant|>
-"""
+_client: OpenAI | None = None
 
 
-def _format_history(history: list[dict[str, str]] | None) -> str:
-    """Format conversation history into Zephyr's chat template format."""
-    if not history:
-        return ""
-
-    lines: list[str] = []
-    for msg in history:
-        role = msg.get("role", "")
-        content = msg.get("content", "")
-        if role == "user":
-            lines.append(f"<|user|>\n{content}\n</s>")
-        elif role == "assistant":
-            lines.append(f"<|assistant|>\n{content}\n</s>")
-    return "\n".join(lines)
-
-
-def _build_prompt(user_message: str, history: list[dict[str, str]] | None = None) -> str:
-    """Build the full prompt string for the model."""
-    return ZEPHYR_CHAT_TEMPLATE.format(
-        system=SYSTEM_PROMPT,
-        history=_format_history(history),
-        user_message=user_message,
-    )
+def _get_client() -> OpenAI:
+    """Lazy-initialised Groq client singleton (OpenAI-compatible)."""
+    global _client
+    if _client is None:
+        api_key = os.environ.get("GROQ_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError(
+                "GROQ_API_KEY environment variable is not set. "
+                "Set it to your Groq API key and restart the server."
+            )
+        _client = OpenAI(
+            api_key=api_key,
+            base_url=GROQ_BASE_URL,
+            timeout=REQUEST_TIMEOUT,
+        )
+    return _client
 
 
 # ---------------------------------------------------------------------------
@@ -76,15 +58,22 @@ def _build_prompt(user_message: str, history: list[dict[str, str]] | None = None
 # ---------------------------------------------------------------------------
 
 
-def generate_response(user_message: str, history: list[dict[str, str]] | None = None) -> str:
-    """Generate a response using the Hugging Face Inference API.
+def generate_response(
+    user_message: str,
+    history: list[dict[str, str]] | None = None,
+    system_instruction: str = "",
+) -> str:
+    """Generate a response using the Groq API (OpenAI-compatible).
 
     Parameters
     ----------
     user_message : str
-        The user's current message.
+        The user's current message (clean, no prepended instructions).
     history : list[dict] | None
         Optional conversation history (list of {role, content} dicts).
+    system_instruction : str
+        An optional intent-specific instruction injected into the system
+        prompt so the model understands the expected style of answer.
 
     Returns
     -------
@@ -94,61 +83,34 @@ def generate_response(user_message: str, history: list[dict[str, str]] | None = 
     Raises
     ------
     RuntimeError
-        If the API is unreachable or returns an error.
+        If the API key is missing, the API is unreachable, or returns an error.
     """
-    prompt = _build_prompt(user_message, history)
+    client = _get_client()
 
-    payload: dict[str, Any] = {
-        "inputs": prompt,
-        "parameters": {
-            "max_new_tokens": 768,
-            "temperature": 0.7,
-            "top_p": 0.95,
-            "do_sample": True,
-            "return_full_text": False,
-        },
-    }
+    system_prompt = build_system_prompt(system_instruction)
 
-    data = json.dumps(payload).encode("utf-8")
+    messages: list[dict[str, str]] = [
+        {"role": "system", "content": system_prompt},
+    ]
 
-    headers: dict[str, str] = {"Content-Type": "application/json"}
-    token = os.environ.get("HUGGINGFACE_TOKEN", "").strip()
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+    # Append conversation history (already in {role, content} format)
+    if history:
+        messages.extend(history)
 
-    req = urllib.request.Request(
-        HF_API_URL,
-        data=data,
-        headers=headers,
-        method="POST",
-    )
+    # Append the current user message
+    messages.append({"role": "user", "content": user_message})
 
     try:
-        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
-            result: Any = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        if e.code == 503:
-            raise RuntimeError(
-                "The AI model is waking up on Hugging Face (cold start). "
-                "Please wait a moment and try again."
-            )
-        if e.code == 403:
-            raise RuntimeError(
-                "Rate limit reached on the free Hugging Face tier. "
-                "Set a free HUGGINGFACE_TOKEN environment variable for higher limits, "
-                "or wait a minute and retry."
-            )
-        raise RuntimeError(f"Hugging Face API error ({e.code}): {e.reason}")
-    except urllib.error.URLError as e:
-        raise RuntimeError(f"Cannot reach Hugging Face API: {e.reason}")
+        completion = client.chat.completions.create(
+            model=GROQ_MODEL,
+            messages=messages,  # type: ignore[arg-type]
+            max_tokens=1024,
+            temperature=0.7,
+            top_p=0.95,
+        )
+    except Exception as exc:
+        raise RuntimeError(f"Groq API error: {exc}") from exc
 
-    # Parse the response
-    if isinstance(result, list) and len(result) > 0:
-        text = result[0].get("generated_text", "")
-        if text:
-            return text.strip()
-
-    if isinstance(result, dict) and "error" in result:
-        raise RuntimeError(f"Model error: {result['error']}")
-
-    return str(result).strip()
+    choice = completion.choices[0]
+    text = (choice.message or {}).content or ""
+    return text.strip()

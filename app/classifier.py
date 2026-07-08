@@ -1,9 +1,9 @@
 """
 classifier.py — Intent classification and response generation.
 
-Routes user messages to the LLM (via Hugging Face Inference API) to
-generate intelligent responses.  If the LLM is unavailable, falls back
-to a simple local response so the agent never silenty fails.
+Routes user messages to the LLM (via OpenAI) to generate intelligent
+responses.  If the LLM is unavailable, falls back to a simple local
+response so the agent never silenty fails.
 """
 
 from __future__ import annotations
@@ -113,15 +113,14 @@ _INTENT_INSTRUCTIONS: dict[str, str] = {
 
 
 def _generate_with_llm(user_message: str, intent: str, history: list[dict] | None = None) -> str:
-    """Generate a response using the LLM, with an intent-specific instruction."""
-    instruction = _INTENT_INSTRUCTIONS.get(intent, "")
-    if instruction:
-        # Prepend the style instruction so the LLM knows how to answer
-        augmented_message = f"[{instruction}]\n{user_message}"
-    else:
-        augmented_message = user_message
+    """Generate a response using the LLM, with an intent-specific instruction.
 
-    return generate_response(augmented_message, history)
+    The instruction is passed separately as a system-prompt addition so the
+    user's message stays clean — the model receives the actual question, not
+    a prefixed instruction.
+    """
+    instruction = _INTENT_INSTRUCTIONS.get(intent, "")
+    return generate_response(user_message, history, system_instruction=instruction)
 
 
 # ---------------------------------------------------------------------------

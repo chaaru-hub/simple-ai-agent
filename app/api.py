@@ -12,8 +12,12 @@ import sys
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import NoReturn
 
+from dotenv import load_dotenv
+
 from app.classifier import handle
 
+# Load environment variables from .env (if present)
+load_dotenv()
 
 # ---------------------------------------------------------------------------
 # Configuration
