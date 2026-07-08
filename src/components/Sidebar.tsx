@@ -133,7 +133,7 @@ export default function Sidebar({
         </div>
 
         {/* Conversation list */}
-        <nav className="flex-1 overflow-y-auto px-2 pb-2" aria-label="Conversations">
+        <nav className="flex-1 overflow-y-auto px-2 pb-2 h-full" aria-label="Conversations">
           {conversations.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
               <Sparkles className="mb-3 h-8 w-8 text-sidebar-foreground/30" />

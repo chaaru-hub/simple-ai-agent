@@ -27,7 +27,7 @@ export default function ChatArea({ conversation, isLoading }: ChatAreaProps) {
   // Empty state
   if (messages.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center px-6 py-16">
+      <div className="flex h-full flex-1 flex-col items-center justify-center px-6 py-16">
         {/* Logo */}
         <div className="mb-8 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 ring-1 ring-primary/20">
           <Sparkles className="h-7 w-7 text-primary" />
@@ -54,7 +54,7 @@ export default function ChatArea({ conversation, isLoading }: ChatAreaProps) {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1 overflow-y-auto h-full">
       <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-8 sm:px-6">
         {messages.map((msg, i) => (
           <div
