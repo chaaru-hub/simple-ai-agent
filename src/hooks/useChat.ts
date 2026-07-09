@@ -18,9 +18,33 @@ function createNewConversation(): Conversation {
 
 function getConversationTitle(messages: Message[]): string {
   if (messages.length === 0) return "New conversation";
-  const first = messages.find((m) => m.role === "user");
-  if (!first) return "New conversation";
-  return first.content.slice(0, 60) + (first.content.length > 60 ? "…" : "");
+
+  const firstAssistant = messages.find((m) => m.role === "assistant");
+  const firstUser = messages.find((m) => m.role === "user");
+
+  // If the first user message has an image and little to no text
+  if (firstUser?.image && (!firstUser.content || firstUser.content === "[Image attached]")) {
+    const name = firstUser.fileName;
+    if (name) return `📷 ${name}`;
+    return "📷 Image analysis";
+  }
+
+  // If there's an assistant response, use it — it's usually more descriptive
+  if (firstAssistant) {
+    const text = firstAssistant.content
+      .replace(/[#*`_~\[\]]/g, "") // strip markdown syntax
+      .replace(/\s+/g, " ")
+      .trim();
+    return text.slice(0, 60) + (text.length > 60 ? "…" : "");
+  }
+
+  // Fall back to the first user message
+  if (firstUser) {
+    const text = firstUser.content || (firstUser.image ? "📷 Image" : "");
+    return text.slice(0, 60) + (text.length > 60 ? "…" : "");
+  }
+
+  return "New conversation";
 }
 
 const STORAGE_KEY = "ai-agent-conversations";
@@ -67,8 +91,8 @@ export function useChat() {
   );
 
   const send = useCallback(
-    async (content: string) => {
-      if (!content.trim() || isLoading) return;
+    async (content: string, image?: string) => {
+      if ((!content.trim() && !image) || isLoading) return;
 
       setError(null);
 
@@ -94,6 +118,7 @@ export function useChat() {
         id: generateId(),
         role: "user",
         content,
+        image,
         timestamp: Date.now(),
       };
 
@@ -114,7 +139,7 @@ export function useChat() {
           content: m.content,
         }));
 
-        const { response } = await sendMessage(content, history);
+        const { response } = await sendMessage(content, history, image);
 
         const assistantMsg: Message = {
           id: generateId(),
@@ -127,6 +152,7 @@ export function useChat() {
           ...c,
           messages: [...c.messages, assistantMsg],
           updatedAt: Date.now(),
+          title: getConversationTitle([...c.messages, assistantMsg]),
         }));
       } catch (err) {
         const message =
@@ -145,6 +171,7 @@ export function useChat() {
           ...c,
           messages: [...c.messages, errorMsg],
           updatedAt: Date.now(),
+          title: getConversationTitle([...c.messages, errorMsg]),
         }));
       } finally {
         setIsLoading(false);

@@ -5,11 +5,12 @@ const API_BASE = "/api";
 export async function sendMessage(
   message: string,
   messages: ChatMessage[] = [],
+  image?: string,
 ): Promise<ChatResponse> {
   const response = await fetch(`${API_BASE}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, messages }),
+    body: JSON.stringify({ message, messages, image }),
   });
 
   if (!response.ok) {

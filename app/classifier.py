@@ -112,7 +112,12 @@ _INTENT_INSTRUCTIONS: dict[str, str] = {
 }
 
 
-def _generate_with_llm(user_message: str, intent: str, history: list[dict] | None = None) -> str:
+def _generate_with_llm(
+    user_message: str,
+    intent: str,
+    history: list[dict] | None = None,
+    image: str | None = None,
+) -> str:
     """Generate a response using the LLM, with an intent-specific instruction.
 
     The instruction is passed separately as a system-prompt addition so the
@@ -120,7 +125,7 @@ def _generate_with_llm(user_message: str, intent: str, history: list[dict] | Non
     a prefixed instruction.
     """
     instruction = _INTENT_INSTRUCTIONS.get(intent, "")
-    return generate_response(user_message, history, system_instruction=instruction)
+    return generate_response(user_message, history, system_instruction=instruction, image=image)
 
 
 # ---------------------------------------------------------------------------
@@ -189,7 +194,7 @@ def _fallback_local(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def handle(text: str, messages: list | None = None) -> str:
+def handle(text: str, messages: list | None = None, image: str | None = None) -> str:
     """Classify the user's intent and generate a response.
 
     Parameters
@@ -198,6 +203,8 @@ def handle(text: str, messages: list | None = None) -> str:
         The cleaned, non-empty input from the user.
     messages : list | None
         Optional conversation history as a list of {role, content} dicts.
+    image : str | None
+        Optional base64-encoded image data URI to include with the message.
 
     Returns
     -------
@@ -208,7 +215,7 @@ def handle(text: str, messages: list | None = None) -> str:
 
     # Try the LLM first
     try:
-        return _generate_with_llm(text, intent, messages)
+        return _generate_with_llm(text, intent, messages, image=image)
     except RuntimeError as exc:
         # LLM unavailable — use fallback
         fallback = _fallback_local(text)

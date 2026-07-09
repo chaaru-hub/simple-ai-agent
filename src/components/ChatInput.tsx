@@ -1,25 +1,52 @@
-import { useState, useRef, useCallback, KeyboardEvent } from "react";
-import { ArrowUp, Square } from "lucide-react";
+import { useState, useRef, useCallback, KeyboardEvent, ChangeEvent } from "react";
+import { ArrowUp, Square, ImagePlus, X } from "lucide-react";
 import { cn } from "../utils/cn";
 
 interface ChatInputProps {
-  onSend: (message: string) => void;
+  onSend: (message: string, image?: string) => void;
   isLoading: boolean;
 }
 
 export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
   const [input, setInput] = useState("");
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const isSending = useRef(false);
+
+  const handleImageSelect = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    const allowed = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+    if (!allowed.includes(file.type)) {
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setSelectedImage(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+
+    // Reset input so the same file can be re-selected
+    e.target.value = "";
+  }, []);
+
+  const clearImage = useCallback(() => {
+    setSelectedImage(null);
+  }, []);
 
   const handleSubmit = useCallback(() => {
     if (isSending.current || isLoading) return;
     const trimmed = input.trim();
-    if (!trimmed) return;
+    if (!trimmed && !selectedImage) return;
 
     isSending.current = true;
-    onSend(trimmed);
+    onSend(trimmed, selectedImage ?? undefined);
     setInput("");
+    setSelectedImage(null);
 
     // Reset textarea height
     if (textareaRef.current) {
@@ -31,7 +58,7 @@ export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
     requestAnimationFrame(() => {
       isSending.current = false;
     });
-  }, [input, isLoading, onSend]);
+  }, [input, selectedImage, isLoading, onSend]);
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -50,6 +77,25 @@ export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
   return (
     <div className="border-t border-border/40 bg-gradient-to-t from-background via-background to-transparent pt-2 pb-4">
       <div className="mx-auto max-w-3xl px-4 sm:px-6">
+        {/* Image preview */}
+        {selectedImage && (
+          <div className="relative mb-2 inline-block">
+            <img
+              src={selectedImage}
+              alt="Upload preview"
+              className="h-20 w-20 rounded-lg object-cover border border-border/60 shadow-sm"
+            />
+            <button
+              onClick={clearImage}
+              className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm transition-all duration-150 hover:scale-110 active:scale-95 cursor-pointer"
+              aria-label="Remove image"
+              title="Remove image"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        )}
+
         {/* Input container */}
         <div
           className={cn(
@@ -60,6 +106,35 @@ export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
             "has-[textarea:focus]:border-primary/50 has-[textarea:focus]:shadow-md has-[textarea:focus]:shadow-primary/5",
           )}
         >
+          {/* Hidden file input */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            onChange={handleImageSelect}
+            className="hidden"
+            aria-hidden="true"
+          />
+
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isLoading}
+            className={cn(
+              "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl",
+              "transition-all duration-150 active:scale-[0.93]",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "cursor-pointer",
+              selectedImage
+                ? "text-primary bg-primary/10"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+              "disabled:opacity-40 disabled:cursor-not-allowed",
+            )}
+            aria-label="Attach image"
+            title="Attach image"
+          >
+            <ImagePlus className="h-4 w-4" />
+          </button>
+
           <textarea
             ref={textareaRef}
             value={input}

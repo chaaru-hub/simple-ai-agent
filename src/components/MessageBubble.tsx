@@ -136,7 +136,19 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
           )}
         >
           {isUser ? (
-            <p className="whitespace-pre-wrap">{message.content}</p>
+            <>
+              {message.image && (
+                <img
+                  src={message.image}
+                  alt="Attached image"
+                  className="mb-2 max-w-full rounded-lg border border-border/40 object-cover"
+                  style={{ maxHeight: "240px" }}
+                />
+              )}
+              {message.content && (
+                <p className="whitespace-pre-wrap">{message.content}</p>
+              )}
+            </>
           ) : (
             <div className="markdown-content">
               <ReactMarkdown

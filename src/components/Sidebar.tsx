@@ -94,10 +94,10 @@ export default function Sidebar({
           "fixed inset-y-0 left-0 z-40 flex flex-col",
           "bg-sidebar text-sidebar-text",
           "transition-all duration-300 ease-out",
-          isOpen ? "w-72 translate-x-0" : "w-0 -translate-x-full",
+          isOpen ? "w-80 translate-x-0" : "w-0 -translate-x-full",
           "sm:relative sm:z-0",
           "sm:translate-x-0",
-          isOpen ? "sm:w-72" : "sm:w-0 sm:overflow-hidden",
+          isOpen ? "sm:w-80" : "sm:w-0 sm:overflow-hidden",
         )}
         aria-label="Conversation history sidebar"
       >
@@ -190,7 +190,7 @@ export default function Sidebar({
                         }
                       }}
                       className={cn(
-                        "absolute right-2 top-1/2 -translate-y-1/2",
+                        "absolute right-2 top-[55%] -translate-y-1/2",
                         "flex h-7 w-7 items-center justify-center rounded-md",
                         "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
                         "text-sidebar-foreground hover:text-destructive hover:bg-destructive/10",
@@ -235,7 +235,7 @@ export default function Sidebar({
         {/* Bottom branding */}
         <div className="border-t border-sidebar-hover px-4 py-3">
           <p className="text-xs text-sidebar-foreground/30">
-            AI Agent
+            Simple AI Agent
           </p>
         </div>
       </aside>
@@ -251,7 +251,7 @@ export default function Sidebar({
           "transition-colors duration-150",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           "cursor-pointer",
-          isOpen && "sm:left-72",
+          isOpen && "sm:left-80",
         )}
         style={{ transitionProperty: "left, color, background-color" }}
         aria-label={isOpen ? "Close sidebar" : "Open sidebar"}

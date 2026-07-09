@@ -1,12 +1,6 @@
 import { useRef, useEffect } from "react";
-import {
-  Sparkles,
-  Lightbulb,
-  Calculator,
-  Code,
-  BookOpen,
-} from "lucide-react";
-import { cn } from "../utils/cn";
+import { Sparkles } from "lucide-react";
+
 import MessageBubble from "./MessageBubble";
 import TypingIndicator from "./TypingIndicator";
 import type { Conversation } from "../types/chat";
@@ -40,15 +34,6 @@ export default function ChatArea({ conversation, isLoading }: ChatAreaProps) {
           Ask me anything — I can answer questions, write code, solve math, explain concepts, and more.
         </p>
 
-        <div className="grid w-full max-w-lg gap-3 sm:grid-cols-2">
-          {suggestions.map((s, i) => (
-            <SuggestionCard
-              key={s.text}
-              {...s}
-              style={{ animationDelay: `${i * 0.04}s` }}
-            />
-          ))}
-        </div>
       </div>
     );
   }
@@ -81,61 +66,3 @@ export default function ChatArea({ conversation, isLoading }: ChatAreaProps) {
   );
 }
 
-const suggestions = [
-  {
-    icon: Lightbulb,
-    text: "What is the capital of France?",
-    description: "General knowledge",
-  },
-  {
-    icon: Calculator,
-    text: "Calculate 15 × 7 + 42",
-    description: "Math problem",
-  },
-  {
-    icon: Code,
-    text: "Write a Python function for Fibonacci",
-    description: "Code generation",
-  },
-  {
-    icon: BookOpen,
-    text: "Explain recursion in simple terms",
-    description: "Concept explanation",
-  },
-];
-
-function SuggestionCard({
-  icon: Icon,
-  text,
-  description,
-  style,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  text: string;
-  description: string;
-  style?: React.CSSProperties;
-}) {
-  return (
-    <button
-      onClick={() => {
-        const event = new CustomEvent("suggestion-click", { detail: text });
-        window.dispatchEvent(event);
-      }}
-      style={style}
-      className={cn(
-        "group flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 text-left",
-        "transition-all duration-200",
-        "hover:border-primary/30 hover:shadow-sm hover:-translate-y-0.5",
-        "active:scale-[0.98]",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        "cursor-pointer",
-      )}
-    >
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors duration-200 group-hover:bg-primary/15">
-        <Icon className="h-4 w-4" />
-      </div>
-      <p className="text-sm font-medium text-foreground">{text}</p>
-      <p className="text-[11px] text-muted-foreground">{description}</p>
-    </button>
-  );
-}

@@ -96,13 +96,17 @@ class ChatHandler(BaseHTTPRequestHandler):
 
         message = payload.get("message", "")
         messages = payload.get("messages", [])
+        image = payload.get("image", None)
 
-        if not message or not message.strip():
-            self._send_json(400, {"error": "Message is required"})
+        if not message and not image:
+            self._send_json(400, {"error": "Message or image is required"})
             return
 
+        if not message or not message.strip():
+            message = "[Image attached]"
+
         try:
-            response = handle(message.strip(), messages)
+            response = handle(message.strip(), messages, image)
             self._send_json(200, {"response": response})
         except Exception as exc:
             self._send_json(500, {"error": "Internal server error", "detail": str(exc)})

@@ -21,8 +21,9 @@ from app.prompts import build_system_prompt
 # Configuration
 # ---------------------------------------------------------------------------
 
-# Groq model — fast inference on Llama 3.3 70B
+# Groq model — fast inference on Llama 3.3 70B (text), or Llama 3.2 11B Vision (multimodal)
 GROQ_MODEL = "llama-3.3-70b-versatile"
+GROQ_VISION_MODEL = "llama-3.2-11b-vision-preview"
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 
@@ -62,6 +63,7 @@ def generate_response(
     user_message: str,
     history: list[dict[str, str]] | None = None,
     system_instruction: str = "",
+    image: str | None = None,
 ) -> str:
     """Generate a response using the Groq API (OpenAI-compatible).
 
@@ -74,6 +76,10 @@ def generate_response(
     system_instruction : str
         An optional intent-specific instruction injected into the system
         prompt so the model understands the expected style of answer.
+    image : str | None
+        Optional base64-encoded image data URI (e.g. ``data:image/png;base64,...``).
+        When provided, the vision model is used and the user message is sent
+        as a multimodal content array.
 
     Returns
     -------
@@ -97,12 +103,30 @@ def generate_response(
     if history:
         messages.extend(history)
 
-    # Append the current user message
-    messages.append({"role": "user", "content": user_message})
+    # Append the current user message — multimodal if image is present
+    if image:
+        # Strip the data URI prefix to get the raw base64
+        if image.startswith("data:image/"):
+            image = image.split(",", 1)[1]
+
+        messages.append({
+            "role": "user",
+            "content": [
+                {"type": "text", "text": user_message},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/jpeg;base64,{image}"},
+                },
+            ],
+        })
+    else:
+        messages.append({"role": "user", "content": user_message})
+
+    model = GROQ_VISION_MODEL if image else GROQ_MODEL
 
     try:
         completion = client.chat.completions.create(
-            model=GROQ_MODEL,
+            model=model,
             messages=messages,  # type: ignore[arg-type]
             max_tokens=1024,
             temperature=0.7,

@@ -37,8 +37,8 @@ export default function ChatLayout() {
   }, [send]);
 
   const handleSend = useCallback(
-    (message: string) => {
-      send(message);
+    (message: string, image?: string) => {
+      send(message, image);
     },
     [send],
   );
@@ -101,7 +101,7 @@ export default function ChatLayout() {
                 <Sparkles className="h-3.5 w-3.5 text-primary" />
               </div>
               <span className="text-sm font-medium text-foreground/70">
-                AI Agent
+                Simple AI Agent
               </span>
             </div>
           </div>

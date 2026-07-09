@@ -2,6 +2,8 @@ export interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
+  image?: string; // base64 data URL for attached images
+  fileName?: string; // original file name for attached files
   timestamp: number;
 }
 
@@ -16,11 +18,13 @@ export interface Conversation {
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  image?: string; // base64 data URL for user-attached images
 }
 
 export interface ChatRequest {
   message: string;
   messages?: ChatMessage[];
+  image?: string; // base64 data URL of attached image
 }
 
 export interface ChatResponse {
