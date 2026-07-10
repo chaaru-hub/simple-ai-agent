@@ -23,6 +23,7 @@ export default function ChatLayout() {
 
   const { theme, toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [selectedModel, setSelectedModel] = useState("llama-3.3-70b");
 
   // Listen for suggestion clicks from ChatArea
   useEffect(() => {
@@ -37,8 +38,8 @@ export default function ChatLayout() {
   }, [send]);
 
   const handleSend = useCallback(
-    (message: string, image?: string) => {
-      send(message, image);
+    (message: string, image?: string, model?: string) => {
+      send(message, image, model);
     },
     [send],
   );
@@ -149,7 +150,12 @@ export default function ChatLayout() {
         </div>
 
         {/* Input area */}
-        <ChatInput onSend={handleSend} isLoading={isLoading} />
+        <ChatInput
+          onSend={handleSend}
+          isLoading={isLoading}
+          model={selectedModel}
+          onModelChange={setSelectedModel}
+        />
       </div>
     </div>
   );

@@ -13,6 +13,7 @@ export interface Conversation {
   messages: Message[];
   createdAt: number;
   updatedAt: number;
+  modelId?: string; // which model was used for this conversation
 }
 
 export interface ChatMessage {
@@ -25,10 +26,12 @@ export interface ChatRequest {
   message: string;
   messages?: ChatMessage[];
   image?: string; // base64 data URL of attached image
+  model?: string; // selected model ID
 }
 
 export interface ChatResponse {
   response: string;
+  conversation_id: number;
 }
 
 export interface ApiError {
