@@ -1,19 +1,28 @@
-import { useState, useCallback } from "react";
+/**
+ * useChat.ts — React hook managing conversation state with backend persistence.
+ *
+ * Conversations and messages are stored in SQLite via the FastAPI backend.
+ * The hook loads conversation summaries on mount, fetches full message
+ * lists when a conversation is selected, and persists every message
+ * through the API automatically.
+ */
+
+import { useState, useCallback, useEffect, useRef } from "react";
 import type { Message, Conversation } from "../types/chat";
-import { sendMessage } from "../api/chat";
+import {
+  sendMessage as apiSendMessage,
+  fetchConversations,
+  fetchConversation,
+  deleteConversation as apiDeleteConversation,
+  deleteAllConversations,
+} from "../api/chat";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
 function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-}
-
-function createNewConversation(): Conversation {
-  return {
-    id: generateId(),
-    title: "New conversation",
-    messages: [],
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  };
 }
 
 function getConversationTitle(messages: Message[]): string {
@@ -23,16 +32,19 @@ function getConversationTitle(messages: Message[]): string {
   const firstUser = messages.find((m) => m.role === "user");
 
   // If the first user message has an image and little to no text
-  if (firstUser?.image && (!firstUser.content || firstUser.content === "[Image attached]")) {
+  if (
+    firstUser?.image &&
+    (!firstUser.content || firstUser.content === "[Image attached]")
+  ) {
     const name = firstUser.fileName;
-    if (name) return `📷 ${name}`;
-    return "📷 Image analysis";
+    if (name) return name;
+    return "Image analysis";
   }
 
   // If there's an assistant response, use it — it's usually more descriptive
   if (firstAssistant) {
     const text = firstAssistant.content
-      .replace(/[#*`_~\[\]]/g, "") // strip markdown syntax
+      .replace(/[#*`_~\[\]]/g, "")
       .replace(/\s+/g, " ")
       .trim();
     return text.slice(0, 60) + (text.length > 60 ? "…" : "");
@@ -40,80 +52,95 @@ function getConversationTitle(messages: Message[]): string {
 
   // Fall back to the first user message
   if (firstUser) {
-    const text = firstUser.content || (firstUser.image ? "📷 Image" : "");
+    const text =
+      firstUser.content || (firstUser.image ? "📷 Image" : "");
     return text.slice(0, 60) + (text.length > 60 ? "…" : "");
   }
 
   return "New conversation";
 }
 
-const STORAGE_KEY = "ai-agent-conversations";
-
-function loadConversations(): Conversation[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as Conversation[];
-  } catch {
-    // ignore
-  }
-  return [];
-}
-
-function saveConversations(conversations: Conversation[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations));
-  } catch {
-    // ignore quota errors
-  }
-}
+// ---------------------------------------------------------------------------
+// Hook
+// ---------------------------------------------------------------------------
 
 export function useChat() {
-  const [conversations, setConversations] = useState<Conversation[]>(() => {
-    const saved = loadConversations();
-    return saved.length > 0 ? saved : [createNewConversation()];
-  });
-  const [activeId, setActiveId] = useState<string>(conversations[0]?.id ?? "");
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeConversation, setActiveConversation] =
+    useState<Conversation | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const activeConversation = conversations.find((c) => c.id === activeId)
-    ?? conversations[0];
+  // Keep track of which conversation is "active" by its string ID.
+  // null means "new conversation" (nothing saved on the backend yet).
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [backendId, setBackendId] = useState<number | null>(null);
 
-  const updateConversation = useCallback(
-    (convId: string, updater: (conv: Conversation) => Conversation) => {
-      setConversations((prev) => {
-        const next = prev.map((c) => (c.id === convId ? updater(c) : c));
-        saveConversations(next);
-        return next;
+  const isMounted = useRef(true);
+
+  // -----------------------------------------------------------------------
+  // On mount: load all conversation summaries from the backend
+  // -----------------------------------------------------------------------
+  useEffect(() => {
+    isMounted.current = true;
+
+    fetchConversations()
+      .then((list) => {
+        if (!isMounted.current) return;
+        setConversations(list);
+        // If there are conversations, select the most recent one
+        if (list.length > 0) {
+          const first = list[0];
+          setActiveId(first.id);
+          setBackendId(Number(first.id));
+          // Load its full messages
+          return fetchConversation(Number(first.id));
+        }
+        return null;
+      })
+      .then((full) => {
+        if (!isMounted.current) return;
+        if (full) {
+          setActiveConversation(full);
+        }
+      })
+      .catch((err) => {
+        if (!isMounted.current) return;
+        console.warn("Failed to load conversations:", err);
+        setError("Could not load conversations. Is the backend running?");
+      })
+      .finally(() => {
+        if (isMounted.current) setIsInitialLoading(false);
       });
-    },
-    [],
-  );
 
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
+  // -----------------------------------------------------------------------
+  // Refresh the conversation summary list from the backend
+  // -----------------------------------------------------------------------
+  const refreshConversations = useCallback(async () => {
+    try {
+      const list = await fetchConversations();
+      if (isMounted.current) setConversations(list);
+    } catch {
+      // silent — individual operations handle errors
+    }
+  }, []);
+
+  // -----------------------------------------------------------------------
+  // Send a message
+  // -----------------------------------------------------------------------
   const send = useCallback(
     async (content: string, image?: string, model?: string) => {
       if ((!content.trim() && !image) || isLoading) return;
 
       setError(null);
 
-      // Determine which conversation to use
-      let targetId = activeId;
-      let conv = conversations.find((c) => c.id === targetId);
-
-      // If no active conversation or the active one already has messages, create new
-      if (!conv) {
-        const newConv = createNewConversation();
-        newConv.title = content.slice(0, 60) + (content.length > 60 ? "…" : "");
-        setConversations((prev) => {
-          const next = [newConv, ...prev];
-          saveConversations(next);
-          return next;
-        });
-        setActiveId(newConv.id);
-        targetId = newConv.id;
-        conv = newConv;
-      }
-
+      // --- Optimistic: add user message to active conversation ---
       const userMsg: Message = {
         id: generateId(),
         role: "user",
@@ -122,24 +149,42 @@ export function useChat() {
         timestamp: Date.now(),
       };
 
-      updateConversation(targetId, (c) => ({
-        ...c,
-        messages: [...c.messages, userMsg],
-        updatedAt: Date.now(),
-        title: getConversationTitle([...c.messages, userMsg]),
-      }));
+      setActiveConversation((prev) => {
+        if (!prev) {
+          // New conversation — create a local placeholder
+          return {
+            id: generateId(),
+            title: content.slice(0, 60) + (content.length > 60 ? "…" : ""),
+            messages: [userMsg],
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+        }
+        return {
+          ...prev,
+          messages: [...prev.messages, userMsg],
+          updatedAt: Date.now(),
+          title: getConversationTitle([...prev.messages, userMsg]),
+        };
+      });
 
       setIsLoading(true);
 
       try {
-        // Build history: map messages to {role, content} for the API
-        const conv = conversations.find((c) => c.id === targetId);
-        const history = (conv?.messages ?? []).map((m) => ({
-          role: m.role,
-          content: m.content,
-        }));
+        // --- Call the backend ---
+        const history =
+          activeConversation?.messages.map((m) => ({
+            role: m.role,
+            content: m.content,
+          })) ?? [];
 
-        const { response } = await sendMessage(content, history, image, model);
+        const { response, conversation_id } = await apiSendMessage(
+          content,
+          history,
+          image,
+          model,
+          backendId,
+        );
 
         const assistantMsg: Message = {
           id: generateId(),
@@ -148,18 +193,29 @@ export function useChat() {
           timestamp: Date.now(),
         };
 
-        updateConversation(targetId, (c) => ({
-          ...c,
-          messages: [...c.messages, assistantMsg],
-          updatedAt: Date.now(),
-          title: getConversationTitle([...c.messages, assistantMsg]),
-        }));
+        // --- Update local state with AI response ---
+        setActiveConversation((prev) => {
+          if (!prev) return null;
+          return {
+            ...prev,
+            id: String(conversation_id),
+            messages: [...prev.messages, assistantMsg],
+            updatedAt: Date.now(),
+            title: getConversationTitle([...prev.messages, assistantMsg]),
+          };
+        });
+
+        // Track the backend ID for future messages
+        setBackendId(conversation_id);
+        setActiveId(String(conversation_id));
+
+        // Refresh the sidebar summary list
+        await refreshConversations();
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "Something went wrong";
         setError(message);
 
-        // Add error message as assistant message
         const errorMsg: Message = {
           id: generateId(),
           role: "assistant",
@@ -167,72 +223,135 @@ export function useChat() {
           timestamp: Date.now(),
         };
 
-        updateConversation(targetId, (c) => ({
-          ...c,
-          messages: [...c.messages, errorMsg],
-          updatedAt: Date.now(),
-          title: getConversationTitle([...c.messages, errorMsg]),
-        }));
+        setActiveConversation((prev) => {
+          if (!prev) return null;
+          return {
+            ...prev,
+            messages: [...prev.messages, errorMsg],
+            updatedAt: Date.now(),
+          };
+        });
       } finally {
         setIsLoading(false);
       }
     },
-    [activeId, conversations, isLoading, updateConversation],
+    [activeConversation, isLoading, backendId, refreshConversations],
   );
 
+  // -----------------------------------------------------------------------
+  // New conversation (creates nothing until the first message is sent)
+  // -----------------------------------------------------------------------
   const newConversation = useCallback(() => {
-    const conv = createNewConversation();
-    setConversations((prev) => {
-      const next = [conv, ...prev];
-      saveConversations(next);
-      return next;
-    });
-    setActiveId(conv.id);
+    setActiveId(null);
+    setBackendId(null);
+    setActiveConversation(null);
     setError(null);
   }, []);
 
-  const selectConversation = useCallback((id: string) => {
-    setActiveId(id);
-    setError(null);
-  }, []);
+  // -----------------------------------------------------------------------
+  // Select a conversation from the sidebar — load its full messages
+  // -----------------------------------------------------------------------
+  const selectConversation = useCallback(
+    async (id: string) => {
+      setActiveId(id);
+      setBackendId(Number(id));
+      setError(null);
+      setIsLoading(true);
 
-  const deleteConversation = useCallback(
-    (id: string) => {
+      try {
+        const conv = await fetchConversation(Number(id));
+        if (isMounted.current) {
+          setActiveConversation(conv);
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : "Failed to load conversation";
+        setError(msg);
+      } finally {
+        if (isMounted.current) setIsLoading(false);
+      }
+    },
+    [],
+  );
+
+  // -----------------------------------------------------------------------
+  // Delete a single conversation (backend + local state)
+  // -----------------------------------------------------------------------
+  const deleteConversationBackend = useCallback(
+    async (id: string) => {
+      try {
+        await apiDeleteConversation(Number(id));
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Failed to delete conversation";
+        setError(msg);
+        return;
+      }
+
       setConversations((prev) => {
         const next = prev.filter((c) => c.id !== id);
-        saveConversations(next);
-        if (next.length === 0) {
-          const fresh = createNewConversation();
-          setActiveId(fresh.id);
-          return [fresh];
-        }
-        if (id === activeId) {
-          setActiveId(next[0].id);
-        }
         return next;
       });
+
+      // If the deleted conversation was active, clear selection
+      if (id === activeId) {
+        setActiveId(null);
+        setBackendId(null);
+        setActiveConversation(null);
+      }
+
+      // Refresh the list to get accurate counts
+      await refreshConversations();
     },
-    [activeId],
+    [activeId, refreshConversations],
   );
 
-  const clearConversations = useCallback(() => {
-    const fresh = createNewConversation();
-    setConversations([fresh]);
-    setActiveId(fresh.id);
-    setError(null);
-    saveConversations([]);
-  }, []);
+  // -----------------------------------------------------------------------
+  // Clear all conversations (backend + local state)
+  // -----------------------------------------------------------------------
+  const clearConversationsBackend = useCallback(async () => {
+    try {
+      await deleteAllConversations();
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to clear conversations";
+      setError(msg);
+      return;
+    }
+
+    setConversations([]);
+    setActiveId(null);
+    setBackendId(null);
+    setActiveConversation(null);
+
+    await refreshConversations();
+  }, [refreshConversations]);
+
+  // -----------------------------------------------------------------------
+  // Return the active conversation's messages (empty array if none)
+  // -----------------------------------------------------------------------
+  const activeMessages: Message[] = activeConversation?.messages ?? [];
 
   return {
     conversations,
-    activeConversation,
+    activeConversation: activeConversation ?? {
+      id: "",
+      title: "",
+      messages: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    },
     activeId,
-    isLoading,
+    isLoading: isLoading || isInitialLoading,
     error,
     send,
     newConversation,
     selectConversation,
-    deleteConversation,
-    clearConversations,
+    deleteConversation: deleteConversationBackend,
+    clearConversations: clearConversationsBackend,
   };
 }

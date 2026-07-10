@@ -4,9 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "postinstall": "pip install -q -r requirements.txt 2>/dev/null || true",
-    "dev": "concurrently -k -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
-    "dev:web": "vite optimize && vite",
+    "predev": "pip install -q -r requirements.txt || echo '⚠️ pip install had issues'",
+    "postinstall": "pip install -q -r requirements.txt || echo '⚠️ pip install had issues'",
+    "dev": "npm run predev && concurrently -k -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:web": "vite",
     "dev:api": "python -m app.api",
     "build": "vite build",
     "preview": "vite preview"

@@ -31,6 +31,7 @@ export interface ChatRequest {
 
 export interface ChatResponse {
   response: string;
+  conversation_id: number;
 }
 
 export interface ApiError {
