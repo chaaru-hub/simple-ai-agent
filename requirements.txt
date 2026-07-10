@@ -1,0 +1,11 @@
+# Python dependencies for the Simple AI Agent backend.
+#
+# The HTTP API server (app/api.py) uses only the Python standard library
+# (http.server, json, sys) so no pip packages are strictly required.
+#
+# To run:   python -m app.api
+# Or:       npm run dev   (launches both Vite + Python via concurrently)
+
+openai>=1.0.0
+anthropic>=0.70.0
+python-dotenv>=1.0.0
