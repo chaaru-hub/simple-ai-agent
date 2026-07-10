@@ -6,11 +6,12 @@ export async function sendMessage(
   message: string,
   messages: ChatMessage[] = [],
   image?: string,
+  model?: string,
 ): Promise<ChatResponse> {
   const response = await fetch(`${API_BASE}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, messages, image }),
+    body: JSON.stringify({ message, messages, image, model }),
   });
 
   if (!response.ok) {

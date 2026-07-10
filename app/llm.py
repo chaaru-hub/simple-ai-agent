@@ -61,6 +61,7 @@ def _get_client() -> OpenAI:
 
 def generate_response(
     user_message: str,
+    model: str = "llama-3.3-70b-versatile",
     history: list[dict[str, str]] | None = None,
     system_instruction: str = "",
     image: str | None = None,
@@ -71,6 +72,8 @@ def generate_response(
     ----------
     user_message : str
         The user's current message (clean, no prepended instructions).
+    model : str
+        The Groq model name to use (default: ``llama-3.3-70b-versatile``).
     history : list[dict] | None
         Optional conversation history (list of {role, content} dicts).
     system_instruction : str
@@ -122,11 +125,12 @@ def generate_response(
     else:
         messages.append({"role": "user", "content": user_message})
 
-    model = GROQ_VISION_MODEL if image else GROQ_MODEL
+    # Use vision model override if an image is attached
+    actual_model = GROQ_VISION_MODEL if image else model
 
     try:
         completion = client.chat.completions.create(
-            model=model,
+            model=actual_model,
             messages=messages,  # type: ignore[arg-type]
             max_tokens=1024,
             temperature=0.7,

@@ -8,9 +8,11 @@ import type { Conversation } from "../types/chat";
 interface ChatAreaProps {
   conversation: Conversation | undefined;
   isLoading: boolean;
+  streamingMessage?: string | null;
+  isStreaming?: boolean;
 }
 
-export default function ChatArea({ conversation, isLoading }: ChatAreaProps) {
+export default function ChatArea({ conversation, isLoading, streamingMessage, isStreaming }: ChatAreaProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const messages = conversation?.messages ?? [];
 
@@ -51,7 +53,24 @@ export default function ChatArea({ conversation, isLoading }: ChatAreaProps) {
           </div>
         ))}
 
-        {isLoading && (
+        {isStreaming && streamingMessage ? (
+          <div className="flex items-start gap-3 px-1">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 ring-1 ring-primary/20">
+              <Sparkles className="h-4 w-4 text-primary" />
+            </div>
+            <div className="flex-1 overflow-hidden">
+              <MessageBubble
+                message={{
+                  id: "streaming",
+                  role: "assistant",
+                  content: streamingMessage,
+                  timestamp: Date.now(),
+                }}
+              />
+              <span className="inline-block h-4 w-1.5 ml-0.5 bg-primary/70 animate-pulse rounded-sm" />
+            </div>
+          </div>
+        ) : isLoading && (
           <div className="typing-fade-in flex items-start gap-3 px-1">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/10 ring-1 ring-accent/20">
               <Sparkles className="h-4 w-4 text-accent" />

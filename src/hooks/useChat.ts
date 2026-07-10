@@ -91,7 +91,7 @@ export function useChat() {
   );
 
   const send = useCallback(
-    async (content: string, image?: string) => {
+    async (content: string, image?: string, model?: string) => {
       if ((!content.trim() && !image) || isLoading) return;
 
       setError(null);
@@ -139,7 +139,7 @@ export function useChat() {
           content: m.content,
         }));
 
-        const { response } = await sendMessage(content, history, image);
+        const { response } = await sendMessage(content, history, image, model);
 
         const assistantMsg: Message = {
           id: generateId(),

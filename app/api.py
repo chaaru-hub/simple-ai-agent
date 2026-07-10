@@ -97,6 +97,7 @@ class ChatHandler(BaseHTTPRequestHandler):
         message = payload.get("message", "")
         messages = payload.get("messages", [])
         image = payload.get("image", None)
+        model = payload.get("model", "groq-llama")
 
         if not message and not image:
             self._send_json(400, {"error": "Message or image is required"})
@@ -106,7 +107,7 @@ class ChatHandler(BaseHTTPRequestHandler):
             message = "[Image attached]"
 
         try:
-            response = handle(message.strip(), messages, image)
+            response = handle(message.strip(), model_id=model, messages=messages, image=image)
             self._send_json(200, {"response": response})
         except Exception as exc:
             self._send_json(500, {"error": "Internal server error", "detail": str(exc)})

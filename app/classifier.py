@@ -1,9 +1,10 @@
 """
 classifier.py — Intent classification and response generation.
 
-Routes user messages to the LLM (via OpenAI) to generate intelligent
-responses.  If the LLM is unavailable, falls back to a simple local
-response so the agent never silenty fails.
+Routes user messages to either Groq (via OpenAI-compatible API) or
+Claude (via Anthropic API) based on the selected model.
+If the LLM is unavailable, falls back to a simple local response so
+the agent never silently fails.
 """
 
 from __future__ import annotations
@@ -11,8 +12,51 @@ from __future__ import annotations
 import re
 from typing import Callable
 
-from app.llm import generate_response
+from app.llm import generate_response as groq_generate
+from app.claude import generate_response as claude_generate
 from app.prompts import unknown_intent_message
+
+# ---------------------------------------------------------------------------
+# Model routing
+# ---------------------------------------------------------------------------
+
+_PROVIDERS: dict[str, Callable] = {
+    "groq": groq_generate,
+    "claude": claude_generate,
+}
+
+# Maps frontend model IDs to actual Groq model names
+_GROQ_MODEL_MAP: dict[str, str] = {
+    "llama-3.3-70b": "llama-3.3-70b-versatile",
+    "llama-3.2-11b-vision": "llama-3.2-11b-vision-preview",
+    "llama-3.1-8b": "llama-3.1-8b-instant",
+    "mixtral-8x7b": "mixtral-8x7b-32768",
+}
+
+# Maps Claude short names to full model IDs
+_CLAUDE_MODEL_MAP: dict[str, str] = {
+    "sonnet": "claude-sonnet-4-20250514",
+    "haiku": "claude-3-5-haiku-20241022",
+    "opus": "claude-opus-4-20250514",
+}
+
+
+def _get_provider(model_id: str) -> tuple[Callable, str]:
+    """Resolve a model ID to a (handler, raw_model_name) tuple."""
+    # Direct Groq model name (sent from frontend dropdown)
+    if model_id in _GROQ_MODEL_MAP:
+        return _PROVIDERS["groq"], _GROQ_MODEL_MAP[model_id]
+    # Legacy groq- prefixed IDs
+    if model_id.startswith("groq-"):
+        return _PROVIDERS["groq"], model_id[len("groq-"):]
+    # Claude models
+    if model_id.startswith("claude-"):
+        short = model_id[len("claude-"):]
+        full_model = _CLAUDE_MODEL_MAP.get(short, f"claude-{short}")
+        return _PROVIDERS["claude"], full_model
+    # Fallback: default Groq model
+    return _PROVIDERS["groq"], "llama-3.3-70b-versatile"
+
 
 # ---------------------------------------------------------------------------
 # Intent labels
@@ -26,9 +70,6 @@ INTENT_SUMMARISE = "summarise"
 INTENT_EXPLAIN = "explain"
 INTENT_UNKNOWN = "unknown"
 
-# ---------------------------------------------------------------------------
-# Heuristics: classify intent from user text
-# ---------------------------------------------------------------------------
 
 _LANG_PATTERN = re.compile(r"\b(python|java|c\+\+|cpp)\b", re.I)
 
@@ -43,47 +84,26 @@ def _detect_language(text: str) -> str | None:
 
 
 def _classify_intent(text: str) -> str:
-    """Return an intent label based on the user's text.
-
-    These heuristics inform the system prompt so the LLM understands
-    what the user wants, rather than being the sole decision logic.
-    """
+    """Return an intent label based on the user's text."""
     lower = text.lower()
-
-    # Code-related: language mentioned explicitly
     if _detect_language(text):
         if re.search(r"\b(debug|fix|bug|error|issue|wrong|broken|not working)\b", text, re.I):
             return INTENT_CODE_DEBUG
         return INTENT_CODE_WRITE
-
-    # Maths
     if re.search(r"[\d+\-*/=]", text) and re.search(
         r"\b(calculate|solve|compute|evaluate|equation|integral|derivative|sum|plus|minus|times|divided)\b",
         lower,
     ):
         return INTENT_MATH
-
-    # Summarise
     if re.search(r"\b(summarize|summarise|summary|tl;dr|in short|in brief)\b", lower):
         return INTENT_SUMMARISE
-
-    # Explain (technical concept)
     if re.search(r"\b(explain|define|describe|how does)\b", lower):
         return INTENT_EXPLAIN
-
-    # General knowledge (questions)
     if lower.startswith(("what", "who", "when", "where", "why", "how", "can", "is ", "are ", "do ")):
         return INTENT_GENERAL
-
     return INTENT_UNKNOWN
 
 
-# ---------------------------------------------------------------------------
-# LLM-based response generation
-# ---------------------------------------------------------------------------
-
-# Intent-specific system prompt additions that get prepended to the
-# user's message so the LLM knows the expected style of answer.
 _INTENT_INSTRUCTIONS: dict[str, str] = {
     INTENT_GENERAL: (
         "Answer the user's general knowledge question factually and concisely. "
@@ -115,35 +135,26 @@ _INTENT_INSTRUCTIONS: dict[str, str] = {
 def _generate_with_llm(
     user_message: str,
     intent: str,
+    model_id: str = "groq-llama",
     history: list[dict] | None = None,
     image: str | None = None,
 ) -> str:
-    """Generate a response using the LLM, with an intent-specific instruction.
-
-    The instruction is passed separately as a system-prompt addition so the
-    user's message stays clean — the model receives the actual question, not
-    a prefixed instruction.
-    """
+    """Generate a response using the selected LLM provider."""
+    provider_fn, model_name = _get_provider(model_id)
     instruction = _INTENT_INSTRUCTIONS.get(intent, "")
-    return generate_response(user_message, history, system_instruction=instruction, image=image)
-
-
-# ---------------------------------------------------------------------------
-# Fallback local responses (used when LLM is unavailable)
-# ---------------------------------------------------------------------------
+    return provider_fn(
+        user_message,
+        model=model_name,
+        history=history,
+        system_instruction=instruction,
+        image=image,
+    )
 
 
 def _fallback_local(text: str) -> str:
-    """Ultra-simple fallback when the LLM API is unreachable.
-
-    This is intentionally basic — it just echoes back a generic message
-    so the user knows the API is down, rather than failing silently.
-    """
+    """Ultra-simple fallback when the LLM API is unreachable."""
     intent = _classify_intent(text)
-
-    # Minimal hardcoded knowledge for the most common test queries
     q = text.lower().strip("?.").strip()
-
     knowledge: dict[str, str] = {
         "what is the capital of france": "The capital of France is **Paris**.",
         "what is the capital of japan": "The capital of Japan is **Tokyo**.",
@@ -157,17 +168,11 @@ def _fallback_local(text: str) -> str:
             "tree traversal."
         ),
     }
-
-    # Exact match
     if q in knowledge:
         return knowledge[q]
-
-    # Partial match
     for key, val in knowledge.items():
         if key in q or q in key:
             return val
-
-    # Code fallback for "write a Python program to reverse a string"
     if intent == INTENT_CODE_WRITE and "reverse" in q and "string" in q:
         return (
             "```python\n"
@@ -182,48 +187,26 @@ def _fallback_local(text: str) -> str:
             "The `[::-1]` slice notation creates a reversed copy of the string. "
             "This works because Python strings support slicing with a step of `-1`."
         )
-
     return (
         f"I'm sorry, the AI model is temporarily unavailable and I don't "
         f"have a local answer for \"{text}\". Please try again in a moment."
     )
 
 
-# ---------------------------------------------------------------------------
-# Public dispatcher
-# ---------------------------------------------------------------------------
-
-
-def handle(text: str, messages: list | None = None, image: str | None = None) -> str:
-    """Classify the user's intent and generate a response.
-
-    Parameters
-    ----------
-    text : str
-        The cleaned, non-empty input from the user.
-    messages : list | None
-        Optional conversation history as a list of {role, content} dicts.
-    image : str | None
-        Optional base64-encoded image data URI to include with the message.
-
-    Returns
-    -------
-    str
-        The assistant's response text.
-    """
+def handle(
+    text: str,
+    model_id: str = "groq-llama",
+    messages: list | None = None,
+    image: str | None = None,
+) -> str:
+    """Classify the user's intent and generate a response."""
     intent = _classify_intent(text)
-
-    # Try the LLM first
     try:
-        return _generate_with_llm(text, intent, messages, image=image)
+        return _generate_with_llm(text, intent, model_id=model_id, history=messages, image=image)
     except RuntimeError as exc:
-        # LLM unavailable — use fallback
         fallback = _fallback_local(text)
-
-        # Only mention the API error if we couldn't answer locally
         if "I'm sorry" in fallback:
             return f"⚠️  {exc}\n\n{fallback}"
-
         return fallback
 
 
