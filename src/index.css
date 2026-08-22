@@ -1,0 +1,286 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Work+Sans:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Work Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-heading: "Outfit", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, monospace;
+
+  /* Light mode tokens */
+  --color-primary: oklch(0.5461 0.2152 262.88);
+  --color-on-primary: oklch(1.0 0 0);
+  --color-secondary: oklch(0.5854 0.2041 277.12);
+  --color-accent: oklch(0.596 0.1274 163.23);
+  --color-background: oklch(0.995 0.005 260);
+  --color-foreground: oklch(0.2077 0.0398 265.75);
+  --color-muted: oklch(0.965 0.01 264);
+  --color-muted-foreground: oklch(0.55 0.03 264);
+  --color-border: oklch(0.88 0.02 264);
+  --color-surface: oklch(1.0 0 0);
+  --color-destructive: oklch(0.5771 0.2152 27.33);
+  --color-ring: oklch(0.5461 0.2152 262.88);
+  --color-chat-user: oklch(0.5461 0.2152 262.88);
+  --color-chat-ai: oklch(0.955 0.01 264);
+  --color-sidebar: oklch(0.965 0.01 264);
+  --color-sidebar-hover: oklch(0.94 0.015 264);
+  --color-sidebar-active: oklch(0.92 0.02 264);
+  --color-sidebar-foreground: oklch(0.35 0.03 264);
+  --color-sidebar-text: oklch(0.15 0.03 264);
+}
+
+/* Dark mode */
+.dark {
+  --color-primary: oklch(0.65 0.19 262.88);
+  --color-on-primary: oklch(1.0 0 0);
+  --color-secondary: oklch(0.68 0.18 277.12);
+  --color-accent: oklch(0.68 0.14 163.23);
+  --color-background: oklch(0.14 0.01 260);
+  --color-foreground: oklch(0.93 0.01 260);
+  --color-muted: oklch(0.18 0.015 260);
+  --color-muted-foreground: oklch(0.6 0.02 260);
+  --color-border: oklch(0.25 0.02 260);
+  --color-surface: oklch(0.17 0.01 260);
+  --color-destructive: oklch(0.65 0.2 27.33);
+  --color-ring: oklch(0.65 0.19 262.88);
+  --color-chat-user: oklch(0.55 0.19 262.88);
+  --color-chat-ai: oklch(0.185 0.01 260);
+  --color-sidebar: oklch(0.1 0.01 260);
+  --color-sidebar-hover: oklch(0.17 0.015 260);
+  --color-sidebar-active: oklch(0.2 0.015 260);
+  --color-sidebar-foreground: oklch(0.55 0.02 260);
+  --color-sidebar-text: oklch(0.85 0.01 260);
+}
+
+/* Base styles */
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: oklch(0.5 0.02 260 / 0.3);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.5 0.02 260 / 0.5);
+}
+
+/* ========== Animations ========== */
+
+/* Message entrance: slide up + fade in from scale 0.95 */
+@keyframes messageIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.message-enter {
+  animation: messageIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Staggered message entrance — delay is set inline via style */
+.message-stagger {
+  opacity: 0;
+  animation: messageIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Typing indicator dots */
+@keyframes typingBounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.3;
+  }
+  30% {
+    transform: translateY(-6px);
+    opacity: 1;
+  }
+}
+
+.typing-dot {
+  animation: typingBounce 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+/* Pulse for the typing indicator container */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.typing-fade-in {
+  animation: fadeIn 0.2s ease-out;
+}
+
+/* Suggestion card hover lift */
+@keyframes subtlePulse {
+  0%, 100% { box-shadow: 0 1px 2px oklch(0 0 0 / 0.05); }
+  50% { box-shadow: 0 4px 12px oklch(0 0 0 / 0.08); }
+}
+
+/* Glass morphism utility */
+.glass {
+  background: oklch(0.16 0.015 260 / 0.6);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--color-border);
+}
+
+/* ========== Markdown Content ========== */
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3 {
+  font-family: var(--font-heading);
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+}
+
+.markdown-content h1 { font-size: 1.25rem; font-weight: 700; }
+.markdown-content h2 { font-size: 1.125rem; font-weight: 600; }
+.markdown-content h3 { font-size: 1rem; font-weight: 600; }
+
+.markdown-content p {
+  margin-bottom: 0.75em;
+  line-height: 1.65;
+}
+
+.markdown-content p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+
+.markdown-content li {
+  margin-bottom: 0.25em;
+}
+
+.markdown-content code {
+  font-family: var(--font-mono);
+  background: oklch(0 0 0 / 0.08);
+  padding: 0.15em 0.35em;
+  border-radius: 4px;
+  font-size: 0.875em;
+}
+
+.dark .markdown-content code {
+  background: oklch(1 0 0 / 0.08);
+}
+
+.markdown-content pre {
+  margin: 0.75em 0;
+  padding: 1em;
+  border-radius: 10px;
+  overflow-x: auto;
+  background: oklch(0.12 0.01 260);
+  border: 1px solid var(--color-border);
+}
+
+.dark .markdown-content pre {
+  background: oklch(0.09 0.01 260);
+}
+
+.markdown-content pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.markdown-content strong {
+  font-weight: 600;
+}
+
+.markdown-content a {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown-content a:hover {
+  opacity: 0.85;
+}
+
+.markdown-content blockquote {
+  border-left: 3px solid var(--color-primary);
+  padding-left: 1em;
+  margin: 0.75em 0;
+  color: var(--color-muted-foreground);
+  font-style: italic;
+}
+
+.markdown-content hr {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: 1em 0;
+}
+
+.markdown-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75em 0;
+}
+
+.markdown-content th,
+.markdown-content td {
+  padding: 0.5em 0.75em;
+  border: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.markdown-content th {
+  background: var(--color-muted);
+  font-weight: 600;
+}
+
+/* ========== Reduced Motion ========== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .message-enter,
+  .message-stagger {
+    opacity: 1;
+    animation: none;
+  }
+}
