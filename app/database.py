@@ -17,7 +17,14 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 # ---------------------------------------------------------------------------
 # Database file — created automatically in the project root
 # ---------------------------------------------------------------------------
-DATABASE_URL = "sqlite:///ai_agent.db"
+import os
+
+# Vercel functions can only write to /tmp, so the database lives there in
+# production. Data in /tmp is lost when the function goes cold.
+if os.environ.get("VERCEL"):
+    DATABASE_URL = "sqlite:////tmp/ai_agent.db"
+else:
+    DATABASE_URL = "sqlite:///ai_agent.db"
 
 engine = create_engine(
     DATABASE_URL,

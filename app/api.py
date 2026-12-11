@@ -106,6 +106,10 @@ app.add_middleware(
 
 @app.on_event("startup")
 def on_startup() -> None:
+    _init_database()
+
+
+def _init_database() -> None:
     """Create tables and ensure a default user exists."""
     try:
         init_db()
@@ -666,3 +670,8 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+# Serverless platforms such as Vercel may not run startup events, so make
+# sure the tables and default user exist as soon as the module is imported.
+if os.environ.get("VERCEL"):
+    _init_database()
