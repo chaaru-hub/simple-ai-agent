@@ -13,13 +13,13 @@ import type {
   Message,
 } from "../types/chat";
 
-const API_BASE = "/api";
+export const API_BASE = "/api";
 
 // ---------------------------------------------------------------------------
 // Generic fetch wrapper
 // ---------------------------------------------------------------------------
 
-async function apiFetch<T>(
+export async function apiFetch<T>(
   url: string,
   options?: RequestInit,
 ): Promise<T> {
@@ -35,8 +35,14 @@ async function apiFetch<T>(
     } catch {
       // ignore parse errors
     }
+    const detail = errorData?.detail as unknown;
+    const detailText = Array.isArray(detail)
+      ? (detail[0] as { msg?: string } | undefined)?.msg
+      : typeof detail === "string"
+        ? detail
+        : undefined;
     throw new Error(
-      errorData?.error ?? errorData?.detail ?? `Server error (${response.status})`,
+      errorData?.error ?? detailText ?? `Server error (${response.status})`,
     );
   }
 

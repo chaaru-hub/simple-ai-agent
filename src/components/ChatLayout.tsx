@@ -1,18 +1,31 @@
-import { useState, useCallback, useEffect } from "react";
-import { Menu, Sparkles, Settings } from "lucide-react";
-import { cn } from "../utils/cn";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { AlertTriangle, X } from "lucide-react";
 import { useChat } from "../hooks/useChat";
 import { useTheme } from "../hooks/useTheme";
+import type { Session } from "../hooks/useAuth";
+import IconRail from "./IconRail";
 import Sidebar from "./Sidebar";
 import ChatArea from "./ChatArea";
-import ChatInput from "./ChatInput";
-import ThemeToggle from "./ThemeToggle";
+import ChatInput, { type ChatInputHandle } from "./ChatInput";
+import Welcome, { type StarterKind } from "./Welcome";
 import SettingsModal from "./SettingsModal";
 
-export default function ChatLayout() {
+interface ChatLayoutProps {
+  session: Session;
+  onSignOut: () => void;
+}
+
+function displayName(session: Session): string | undefined {
+  if (session.kind !== "user") return undefined;
+  const base = session.username.split("@")[0];
+  return base ? base.charAt(0).toUpperCase() + base.slice(1) : undefined;
+}
+
+export default function ChatLayout({ session, onSignOut }: ChatLayoutProps) {
   const {
     conversations,
     activeConversation,
+    activeId,
     isLoading,
     error,
     send,
@@ -23,21 +36,20 @@ export default function ChatLayout() {
   } = useChat();
 
   const { theme, toggleTheme } = useTheme();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [focusSearchKey, setFocusSearchKey] = useState(0);
   const [selectedModel, setSelectedModel] = useState("llama-3.3-70b");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
+  const inputRef = useRef<ChatInputHandle>(null);
 
-  // Listen for suggestion clicks from ChatArea
+  const isMobile = () => window.matchMedia("(max-width: 639px)").matches;
+  const hasMessages = (activeConversation?.messages.length ?? 0) > 0;
+
+  // Open the chats panel by default on wide screens
   useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail;
-      if (typeof detail === "string") {
-        send(detail);
-      }
-    };
-    window.addEventListener("suggestion-click", handler);
-    return () => window.removeEventListener("suggestion-click", handler);
-  }, [send]);
+    if (window.matchMedia("(min-width: 1024px)").matches) setPanelOpen(true);
+  }, []);
 
   const handleSend = useCallback(
     (message: string, image?: string, model?: string) => {
@@ -46,141 +58,122 @@ export default function ChatLayout() {
     [send],
   );
 
-  // Auto-close sidebar on mobile
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 639px)");
-    if (mq.matches) {
-      setSidebarOpen(false);
-    }
-    const handler = (e: MediaQueryListEvent) => {
-      if (e.matches) setSidebarOpen(false);
-      else setSidebarOpen(true);
-    };
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
+  const handleNewChat = useCallback(() => {
+    newConversation();
+    if (isMobile()) setPanelOpen(false);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [newConversation]);
+
+  const handleSelect = useCallback(
+    (id: string) => {
+      selectConversation(id);
+      if (isMobile()) setPanelOpen(false);
+    },
+    [selectConversation],
+  );
+
+  const handleSearch = useCallback(() => {
+    setPanelOpen(true);
+    setFocusSearchKey((k) => k + 1);
   }, []);
 
+  const handleStarter = useCallback((kind: StarterKind, prompt: string) => {
+    inputRef.current?.setText(prompt);
+    if (kind === "image") inputRef.current?.openImagePicker();
+  }, []);
+
+  const showError = error && error !== dismissedError;
+
   return (
-    <div className="relative flex h-screen w-full overflow-hidden bg-background">
-      {/* Settings Modal */}
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-      />
+    <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
+      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
 
-      {/* Sidebar */}
-      <Sidebar
-        conversations={conversations}
-        activeId={activeConversation?.id ?? null}
-        onSelect={selectConversation}
-        onNew={newConversation}
-        onDelete={deleteConversation}
-        onClear={clearConversations}
-        isOpen={sidebarOpen}
-        onToggle={() => setSidebarOpen((v) => !v)}
+      <IconRail
+        panelOpen={panelOpen}
+        theme={theme}
+        onNewChat={handleNewChat}
+        onToggleChats={() => setPanelOpen((v) => !v)}
+        onSearch={handleSearch}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onToggleTheme={toggleTheme}
+        onSignOut={onSignOut}
+        userLabel={session.kind === "user" ? session.username : "guest"}
       />
 
-      {/* Main chat area */}
-      <div className="flex flex-1 flex-col min-w-0">
-        {/* Minimal header — barely there, like ChatGPT */}
-        <header
-          className={cn(
-            "flex items-center justify-between px-4 py-2",
-            "bg-background/80 backdrop-blur-sm",
-          )}
-        >
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setSidebarOpen((v) => !v)}
-              className={cn(
-                "flex h-8 w-8 items-center justify-center rounded-lg sm:hidden",
-                "text-muted-foreground hover:text-foreground hover:bg-muted",
-                "transition-colors duration-150",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                "cursor-pointer",
-              )}
-              aria-label="Toggle sidebar"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
+      {panelOpen && (
+        <Sidebar
+          conversations={conversations}
+          activeId={activeId}
+          onSelect={handleSelect}
+          onNew={handleNewChat}
+          onDelete={deleteConversation}
+          onClear={clearConversations}
+          onClose={() => setPanelOpen(false)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          focusSearchKey={focusSearchKey}
+        />
+      )}
 
-            {/* Model name badge, very subtle */}
-            <div className="flex items-center gap-2">
-              <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-primary/10">
-                <Sparkles className="h-3.5 w-3.5 text-primary" />
+      <main className="relative flex min-w-0 flex-1 flex-col">
+        {hasMessages && (
+          <header className="flex h-12 shrink-0 items-center border-b border-border px-5">
+            <h2 className="truncate text-sm font-semibold text-foreground">
+              {activeConversation?.title || "New chat"}
+            </h2>
+          </header>
+        )}
+
+        {showError && (
+          <div className="absolute inset-x-0 top-3 z-20 mx-auto w-[min(640px,calc(100%-2rem))]">
+            <div className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-surface px-4 py-3 text-sm shadow-lg">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-foreground">Something went wrong</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{error}</p>
               </div>
-              <span className="text-sm font-medium text-foreground/70">
-                Simple AI Agent
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setIsSettingsOpen(true)}
-              className={cn(
-                "flex h-8 items-center gap-1.5 rounded-lg px-2.5",
-                "text-sm text-muted-foreground hover:text-foreground hover:bg-muted",
-                "transition-colors duration-150",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                "cursor-pointer",
-              )}
-              aria-label="API Settings"
-              title="API Settings"
-            >
-              <Settings className="h-4 w-4" />
-              <span className="hidden sm:inline">Settings</span>
-            </button>
-            <button
-              onClick={newConversation}
-              className={cn(
-                "hidden sm:flex h-8 items-center gap-1.5 rounded-lg px-3",
-                "text-sm text-muted-foreground hover:text-foreground hover:bg-muted",
-                "transition-colors duration-150",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                "cursor-pointer",
-              )}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>New chat</span>
-            </button>
-            <ThemeToggle theme={theme} onToggle={toggleTheme} />
-          </div>
-        </header>
-
-        {/* Error banner */}
-        {error && (
-          <div className="mx-auto w-full max-w-3xl px-4 pt-2 sm:px-6">
-            <div className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              <span className="mt-0.5 shrink-0">⚠️</span>
-              <div className="flex-1">
-                <p className="font-medium">Connection error</p>
-                <p className="mt-0.5 text-destructive/80">{error}</p>
-              </div>
-              <p className="shrink-0 text-[11px] text-destructive/50">
-                Make sure the Python backend is running on port 8001
-              </p>
+              <button
+                onClick={() => setDismissedError(error)}
+                className="text-muted-foreground hover:text-foreground cursor-pointer"
+                aria-label="Dismiss"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
           </div>
         )}
 
-        {/* Messages area — scrollable, fills remaining space */}
-        <div className="flex-1 overflow-hidden">
-          <ChatArea
-            conversation={activeConversation}
-            isLoading={isLoading}
-          />
-        </div>
-
-        {/* Input area */}
-        <ChatInput
-          onSend={handleSend}
-          isLoading={isLoading}
-          model={selectedModel}
-          onModelChange={setSelectedModel}
-        />
-      </div>
+        {hasMessages ? (
+          <>
+            <div className="min-h-0 flex-1">
+              <ChatArea conversation={activeConversation} isLoading={isLoading} />
+            </div>
+            <div className="mx-auto w-full max-w-3xl px-4 pb-4 pt-2 sm:px-6">
+              <ChatInput
+                ref={inputRef}
+                onSend={handleSend}
+                isLoading={isLoading}
+                model={selectedModel}
+                onModelChange={setSelectedModel}
+              />
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-1 items-center justify-center overflow-y-auto px-4 py-10 sm:px-8">
+            <div className="w-full max-w-3xl">
+              <Welcome name={displayName(session)} onPick={handleStarter} />
+              <div className="mt-6">
+                <ChatInput
+                  ref={inputRef}
+                  onSend={handleSend}
+                  isLoading={isLoading}
+                  model={selectedModel}
+                  onModelChange={setSelectedModel}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
     </div>
   );
 }

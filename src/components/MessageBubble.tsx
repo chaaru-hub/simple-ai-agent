@@ -2,7 +2,7 @@ import { useMemo, useState, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
-import { User, Copy, Check } from "lucide-react";
+import { Sparkles, Copy, Check } from "lucide-react";
 import { cn } from "../utils/cn";
 import type { Message } from "../types/chat";
 
@@ -36,7 +36,7 @@ function CopyButton({ code }: { code: string }) {
       onClick={handleCopy}
       className={cn(
         "absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-md",
-        "text-white/40 hover:text-white/80 hover:bg-white/10",
+        "text-muted-foreground hover:text-foreground hover:bg-muted",
         "transition-all duration-150 active:scale-[0.93]",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         "cursor-pointer",
@@ -69,7 +69,7 @@ const markdownComponents: Components = {
     return (
       <div className="group relative">
         <CopyButton code={codeString} />
-        <pre className="overflow-x-auto rounded-lg border border-border bg-black/10 p-4 text-sm dark:bg-white/5">
+        <pre className="overflow-x-auto rounded-xl border border-border p-4 text-sm">
           <code className={className} {...props}>
             {children}
           </code>
@@ -91,22 +91,6 @@ const markdownComponents: Components = {
   },
 };
 
-function SparkleIcon() {
-  return (
-    <svg
-      className="h-3.5 w-3.5"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 3a6 6 0 0 0 9 9 6 6 0 0 0-9 9 6 6 0 0 0-9-9 6 6 0 0 0 9-9Z" />
-    </svg>
-  );
-}
-
 export default function MessageBubble({ message }: MessageBubbleProps) {
   const isUser = message.role === "user";
 
@@ -115,70 +99,39 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
     return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }, [message.timestamp]);
 
-  return (
-    <div className={cn("flex w-full gap-3", isUser ? "justify-end" : "justify-start")}>
-      {/* AI Avatar (only for assistant) */}
-      {!isUser && (
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary/20 to-secondary/20 ring-1 ring-primary/20 mt-1">
-          <SparkleIcon />
-        </div>
-      )}
-
-      {/* Bubble + timestamp */}
-      <div className={cn("max-w-[85%] sm:max-w-[75%]")}>
-        <div
-          className={cn(
-            "inline-block px-4 py-2.5 text-sm leading-relaxed",
-            "transition-colors duration-200",
-            isUser
-              ? "bg-chat-user text-on-primary rounded-2xl rounded-br-sm"
-              : "bg-chat-ai text-foreground rounded-2xl rounded-bl-sm border border-border/50",
+  if (isUser) {
+    return (
+      <div className="flex w-full flex-col items-end">
+        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-chat-user px-4 py-2.5 text-sm leading-relaxed text-on-primary sm:max-w-[75%]">
+          {message.image && (
+            <img
+              src={message.image}
+              alt="Attached image"
+              className="mb-2 max-h-60 max-w-full rounded-lg object-cover"
+            />
           )}
-        >
-          {isUser ? (
-            <>
-              {message.image && (
-                <img
-                  src={message.image}
-                  alt="Attached image"
-                  className="mb-2 max-w-full rounded-lg border border-border/40 object-cover"
-                  style={{ maxHeight: "240px" }}
-                />
-              )}
-              {message.content && (
-                <p className="whitespace-pre-wrap">{message.content}</p>
-              )}
-            </>
-          ) : (
-            <div className="markdown-content">
-              <ReactMarkdown
-                components={markdownComponents}
-                remarkPlugins={[remarkGfm]}
-              >
-                {message.content}
-              </ReactMarkdown>
-            </div>
+          {message.content && message.content !== "[Image attached]" && (
+            <p className="whitespace-pre-wrap">{message.content}</p>
           )}
         </div>
-
-        {/* Timestamp */}
-        <p
-          className={cn(
-            "mt-1 text-[11px] text-muted-foreground/50",
-            isUser ? "text-right mr-1" : "ml-1",
-          )}
-        >
-          {isUser ? "You · " : "AI · "}
-          {formattedTime}
-        </p>
+        <p className="mr-1 mt-1 text-[11px] text-muted-foreground/70">{formattedTime}</p>
       </div>
+    );
+  }
 
-      {/* User Avatar */}
-      {isUser && (
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-user ring-1 ring-chat-user/30 mt-1">
-          <User className="h-4 w-4 text-on-primary" />
+  return (
+    <div className="flex w-full items-start gap-3">
+      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-on-primary">
+        <Sparkles className="h-3.5 w-3.5" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="markdown-content text-sm leading-relaxed text-foreground">
+          <ReactMarkdown components={markdownComponents} remarkPlugins={[remarkGfm]}>
+            {message.content}
+          </ReactMarkdown>
         </div>
-      )}
+        <p className="mt-1.5 text-[11px] text-muted-foreground/70">AI Agent · {formattedTime}</p>
+      </div>
     </div>
   );
 }

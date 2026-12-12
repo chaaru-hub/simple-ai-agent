@@ -264,6 +264,11 @@ def health_check():
 # -- Auth (register / login) ------------------------------------------------
 
 @app.post(
+    "/api/auth/register",
+    response_model=AuthResponse,
+    include_in_schema=False,
+)
+@app.post(
     "/auth/register",
     response_model=AuthResponse,
     responses={400: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
@@ -312,6 +317,11 @@ def register(request: RegisterRequest, db: Session = Depends(get_db)):
     )
 
 
+@app.post(
+    "/api/auth/login",
+    response_model=AuthResponse,
+    include_in_schema=False,
+)
 @app.post(
     "/auth/login",
     response_model=AuthResponse,
