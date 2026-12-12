@@ -389,17 +389,19 @@ def chat(
         message_text = "[Image attached]"
 
     # --- Resolve or create conversation ---
+    # On serverless hosts without DATABASE_URL the SQLite file is wiped when a
+    # new instance starts, so a conversation the browser still shows can be
+    # gone. Start a new one instead of failing, and fall back to the history
+    # the browser sent.
+    conv = None
     if request.conversation_id is not None:
         conv = get_conversation(db, request.conversation_id)
-        if conv is None or conv.user_id != user.id:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Conversation {request.conversation_id} not found",
-            )
-        conv_id = conv.id
-    else:
+        if conv is not None and conv.user_id != user.id:
+            conv = None
+    recovered = request.conversation_id is not None and conv is None
+    if conv is None:
         conv = create_conversation(db, user_id=user.id, title="New conversation")
-        conv_id = conv.id
+    conv_id = conv.id
 
     # --- Save user message ---
     # Extract filename from image if present
@@ -424,6 +426,13 @@ def chat(
             {"role": m.role, "content": m.content}
             for m in previous_messages[:-1]  # exclude the one just saved
         ]
+        if recovered and not history:
+            history = [
+                {"role": m.get("role"), "content": m.get("content")}
+                for m in request.messages
+                if m.get("role") in ("user", "assistant")
+                and isinstance(m.get("content"), str)
+            ]
 
         response_text = generate_ai_response(
             message_text,
@@ -635,6 +644,18 @@ def update_settings(request: SettingsUpdate):
     """Update API keys in memory and .env, and reset LLM clients."""
     from app.llm import reset_client as reset_groq
     from app.claude import reset_client as reset_claude
+
+    if os.environ.get("VERCEL"):
+        # The deployment's files are read-only and each instance has its own
+        # memory, so a key saved here would be lost on the next cold start.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "API keys can't be saved from the app on Vercel. Add "
+                "GROQ_API_KEY / ANTHROPIC_API_KEY in the Vercel project's "
+                "Settings > Environment Variables, then redeploy."
+            ),
+        )
 
     if request.groq_api_key is not None:
         key_val = request.groq_api_key.strip()
